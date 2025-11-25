@@ -9,7 +9,10 @@ async function handleResponse(res) {
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     // return error shape consistent with backend
-    return { error: json.error || json.message || `HTTP ${res.status}` };
+    const error =
+      json.error || json.message || json.msg || `HTTP ${res.status}`;
+    console.error("API error:", error, "raw:", json);
+    return { error };
   }
   return json;
 }
@@ -29,8 +32,40 @@ export async function login(email, password) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
   });
+
   const data = await handleResponse(res);
-  if (data && data.token) localStorage.setItem("token", data.token);
+
+  // Store JWT token if present
+  if (data && data.token) {
+    localStorage.setItem("token", data.token);
+  }
+
+  // ⭐ Store name + email so Profile / Payment pages can auto-fill
+  if (data && data.user) {
+    const user = data.user;
+
+    const userName =
+      user.name ||
+      user.fullName ||
+      user.username ||
+      user.displayName ||
+      "";
+
+    const userEmail = user.email || email;
+
+    if (userName) {
+      localStorage.setItem("marco_name", userName);
+    }
+    if (userEmail) {
+      localStorage.setItem("marco_email", userEmail);
+    }
+
+    console.log("login() saved user:", {
+      name: localStorage.getItem("marco_name"),
+      email: localStorage.getItem("marco_email"),
+    });
+  }
+
   return data;
 }
 
@@ -38,11 +73,39 @@ export async function getProfile() {
   const token = localStorage.getItem("token");
   const res = await fetch(`${BASE}/profile`, {
     headers: {
-      'Authorization': token ? `Bearer ${token}` : '',
+      Authorization: token ? `Bearer ${token}` : "",
     },
-    credentials: 'include' // Add this line
+    credentials: "include",
   });
-  return handleResponse(res);
+
+  const data = await handleResponse(res);
+
+  // ⭐ Also refresh localStorage from profile (in case user updated name/email)
+  if (data && data.user) {
+    const user = data.user;
+
+    const userName =
+      user.name ||
+      user.fullName ||
+      user.username ||
+      user.displayName ||
+      "";
+    const userEmail = user.email || "";
+
+    if (userName) {
+      localStorage.setItem("marco_name", userName);
+    }
+    if (userEmail) {
+      localStorage.setItem("marco_email", userEmail);
+    }
+
+    console.log("getProfile() saved user:", {
+      name: localStorage.getItem("marco_name"),
+      email: localStorage.getItem("marco_email"),
+    });
+  }
+
+  return data;
 }
 
 export async function updateProfile(updates) {
@@ -51,10 +114,38 @@ export async function updateProfile(updates) {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
-      'Authorization': token ? `Bearer ${token}` : '',
+      Authorization: token ? `Bearer ${token}` : "",
     },
-    credentials: 'include', // Add this line
+    credentials: "include",
     body: JSON.stringify(updates),
   });
-  return handleResponse(res);
+
+  const data = await handleResponse(res);
+
+  // ⭐ If user changed name/email, keep localStorage in sync
+  if (data && data.user) {
+    const user = data.user;
+
+    const userName =
+      user.name ||
+      user.fullName ||
+      user.username ||
+      user.displayName ||
+      "";
+    const userEmail = user.email || "";
+
+    if (userName) {
+      localStorage.setItem("marco_name", userName);
+    }
+    if (userEmail) {
+      localStorage.setItem("marco_email", userEmail);
+    }
+
+    console.log("updateProfile() saved user:", {
+      name: localStorage.getItem("marco_name"),
+      email: localStorage.getItem("marco_email"),
+    });
+  }
+
+  return data;
 }
